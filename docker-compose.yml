@@ -1,0 +1,42 @@
+services:
+  keycloak-db:
+    image: postgres:17.5
+    container_name: keycloak-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USR}
+      POSTGRES_PASSWORD: ${POSTGRES_PWD}
+      TZ: ${TIMEZONE:-Asia/Kuala_Lumpur}
+    volumes:
+      - ./database/data:/var/lib/postgresql/data
+      - ./init-keycloak-db.sql:/docker-entrypoint-initdb.d/init-keycloak-db.sql
+      - ./themes:/opt/keycloak/providers/
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    container_name: keycloak.local
+    restart: always
+    command: start-dev
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_PORT: 5432
+      KC_DB_USERNAME: ${POSTGRES_USR}
+      KC_DB_PASSWORD: ${POSTGRES_PWD}
+      KC_DB_URL_DATABASE: ${POSTGRES_DB}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PWD}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME}
+      KC_PROXY: passthrough
+      TZ: ${TIMEZONE:-Asia/Kuala_Lumpur}
+    volumes:
+      - ./themes:/opt/keycloak/providers/
+    ports:
+      - '${KEYCLOAK_PORT:-8080}:8080'
+    depends_on:
+      - keycloak-db
+
+networks:
+  default:
+    name: nginx-proxy
+    external: true

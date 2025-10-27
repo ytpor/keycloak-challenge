@@ -1,0 +1,387 @@
+@admin_username = {{$dotenv KEYCLOAK_ADMIN}}
+@admin_password = {{$dotenv KEYCLOAK_ADMIN_PWD}}
+@hostname = localhost
+@port = {{$dotenv KEYCLOAK_PORT}}
+@host = http://{{hostname}}:{{port}}
+@contentType = application/json
+@realm = {{$dotenv KC_REALM}}
+@clientBackend = {{$dotenv KC_CLIENT_BACKEND}}
+@clientFrontend = {{$dotenv KC_CLIENT_FRONTEND}}
+@clientGateway = {{$dotenv KC_CLIENT_GATEWAY}}
+@clientMobile = {{$dotenv KC_CLIENT_MOBILE}}
+@roleComposite=my-composite-role
+@clientRegistration=registration-client
+@clientAuth=auth-client
+
+### Get admin token
+# @name login
+POST {{host}}/realms/master/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password
+&client_id=admin-cli
+&username={{admin_username}}
+&password={{admin_password}}
+
+### Create a Realm
+POST {{host}}/admin/realms
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "realm": "{{realm}}",
+  "displayName": "My Challenge Realm",
+  "enabled": true
+}
+
+### Update Realm
+PUT {{host}}/admin/realms/{{realm}}
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "verifyEmail": false,
+  "rememberMe": true
+}
+
+### Get Realm Info
+GET {{host}}/admin/realms/{{realm}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+### List Realms
+GET {{host}}/admin/realms
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Create Backend Service Client
+POST {{host}}/admin/realms/{{realm}}/clients
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "clientId": "{{clientBackend}}",
+  "name": "My Springboot Client",
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": true,
+  "serviceAccountsEnabled": true,
+  "clientAuthenticatorType": "client-secret",
+  "attributes": {
+    "access.token.signed.response.alg": "RS256",
+    "id.token.signed.response.alg": "RS256"
+  },
+  "enabled": true,
+  "bearerOnly": false
+}
+
+### Get Client Info
+GET {{host}}/admin/realms/{{realm}}/clients?clientId={{clientBackend}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+@myEmail=testuser@example.com
+@myPassword=securePassword123
+
+### Register user as Admin
+POST {{host}}/admin/realms/{{realm}}/users
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "username": "{{myEmail}}",
+  "enabled": true,
+  "email": "{{myEmail}}",
+  "emailVerified": true,
+  "firstName": "Test",
+  "lastName": "User",
+  "credentials": [{
+    "type": "password",
+    "value": "{{myPassword}}",
+    "temporary": false
+  }]
+}
+
+### User Login
+POST {{host}}/realms/{{realm}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={{clientBackend}}
+&grant_type=password
+&username={{myEmail}}
+&password={{myPassword}}
+
+### Create Gateway Service Client
+POST {{host}}/admin/realms/{{realm}}/clients
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "clientId": "{{clientGateway}}",
+  "name": "My APISIX Client",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "standardFlowEnabled": true,
+  "serviceAccountsEnabled": true,
+  "bearerOnly": false,
+  "clientAuthenticatorType": "client-secret"
+}
+
+### Get Client Info
+GET {{host}}/admin/realms/{{realm}}/clients?clientId={{clientGateway}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Create Frontend Service Client
+POST {{host}}/admin/realms/{{realm}}/clients
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "clientId": "{{clientFrontend}}",
+  "name": "My Angular Client",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": true,
+  "redirectUris": ["http://localhost:4201/*"],
+  "webOrigins": ["http://localhost:4201"],
+  "standardFlowEnabled": true,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false
+}
+
+### Get Client Info
+GET {{host}}/admin/realms/{{realm}}/clients?clientId={{clientFrontend}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Other examples
+
+### Update Required Authentication Action
+### Disable VERIFY_PROFILE in authentication required action
+PUT {{host}}/admin/realms/{{realm}}/authentication/required-actions/VERIFY_PROFILE
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "alias": "VERIFY_PROFILE",
+  "name": "Verify Profile",
+  "providerId": "VERIFY_PROFILE",
+  "enabled": false,
+  "defaultAction": false,
+  "priority": 90
+}
+
+### Create a Custom Realm Role
+POST {{host}}/admin/realms/{{realm}}/roles
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "name": "{{roleComposite}}",
+  "description": "Composite role for managing users",
+  "composite": true,
+  "clientRole": false
+}
+
+### Get Authentication Required Action
+GET {{host}}/admin/realms/{{realm}}/authentication/required-actions
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get Realm Roles
+GET {{host}}/admin/realms/{{realm}}/roles
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get Realm Management ID
+# @name realmManagementClient
+GET {{host}}/admin/realms/{{realm}}/clients?clientId=realm-management
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+@realm_management_client_id=3ae5f345-3bad-4e17-9d40-3aa955dfdc39
+
+### Get the Realm Role ID for manage-users
+# @name manageUsersRole
+GET {{host}}/admin/realms/{{realm}}/clients/{{realm_management_client_id}}/roles/manage-users
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get the Realm Role ID for view-users
+# @name viewUsersRole
+GET {{host}}/admin/realms/{{realm}}/clients/{{realm_management_client_id}}/roles/view-users
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get Composite Realm Role
+# @name ourCompositeRealmRole
+GET {{host}}/admin/realms/{{realm}}/roles/{{roleComposite}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+@manage_users_role_id={{manageUsersRole.response.body.id}}
+@view_users_role_id={{viewUsersRole.response.body.id}}
+@composite_role_id={{ourCompositeRealmRole.response.body.id}}
+
+# @manage_users_role_id=d5e2c6ee-072a-4aa1-8020-2e3cd1f8faaa
+# @view_users_role_id=1c02813f-aa4f-431c-90d8-f056f6e913f4
+# @composite_role_id=2d358cb8-a8a3-4d5f-8bdd-433205e2ee9f
+
+### Add Realm Roles to our Custom Realm Role
+POST {{host}}/admin/realms/{{realm}}/roles-by-id/{{composite_role_id}}/composites
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+[
+  {
+    "id": "{{manage_users_role_id}}",
+    "name": "manage-users",
+    "clientRole": true,
+    "containerId": "{{realm_management_client_id}}"
+  },
+  {
+    "id": "{{view_users_role_id}}",
+    "name": "view-users",
+    "clientRole": true,
+    "containerId": "{{realm_management_client_id}}"
+  }
+]
+
+### Get Roles assigned to our Realm Composite Role
+GET {{host}}/admin/realms/{{realm}}/roles-by-id/{{composite_role_id}}/composites
+Authorization: Bearer {{login.response.body.access_token}}
+
+
+
+### Create Account Creation Service Client for user registration
+POST {{host}}/admin/realms/{{realm}}/clients
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "clientId": "{{clientRegistration}}",
+  "name": "Our Account Creation Client",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "directAccessGrantsEnabled": false,
+  "implicitFlowEnabled": false,
+  "serviceAccountsEnabled": true,
+  "standardFlowEnabled": false
+}
+
+### List Client
+GET {{host}}/admin/realms/{{realm}}/clients?clientId={{clientRegistration}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+@client_uuid=8a0b2e5a-699b-4584-b12a-6cc5f324c01c
+@secret=mpNB2zaMIAR796tffhwatC8rsxt0jscN
+
+### Get the Service Account User
+# @name serviceAccountUser
+GET {{host}}/admin/realms/{{realm}}/clients/{{client_uuid}}/service-account-user
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get Composite Realm Role
+# @name ourCompositeRealmRoleAgain
+GET {{host}}/admin/realms/{{realm}}/roles/{{roleComposite}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+@service_account_user_id={{serviceAccountUser.response.body.id}}
+@roleComposite_id={{ourCompositeRealmRoleAgain.response.body.id}}
+
+### Assign our Realm Composite Role to the Account Creation Service Client
+POST {{host}}/admin/realms/{{realm}}/users/{{service_account_user_id}}/role-mappings/realm
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+[
+  {
+    "id": "{{roleComposite_id}}",
+    "name": "{{roleComposite}}"
+  }
+]
+
+### Get Realm Roles Assigned to the Account Creation Service Client
+
+GET {{host}}/admin/realms/{{realm}}/users/{{service_account_user_id}}/role-mappings/realm
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Create Auth Service Client for authentication
+POST {{host}}/admin/realms/{{realm}}/clients
+Authorization: Bearer {{login.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "clientId": "{{clientAuth}}",
+  "name": "Our Auth Client",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": true,
+  "redirectUris": [
+    "*"
+  ],
+  "webOrigins": [
+    "*"
+  ],
+  "baseUrl": "",
+  "directAccessGrantsEnabled": true,
+  "implicitFlowEnabled": false,
+  "serviceAccountsEnabled": false,
+  "standardFlowEnabled": true
+}
+
+### List Client
+GET {{host}}/admin/realms/{{realm}}/clients?clientId={{clientAuth}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Get token
+# @name authClient
+POST {{host}}/realms/{{realm}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={{clientRegistration}}
+&client_secret={{secret}}
+&grant_type=client_credentials
+
+###
+
+@testEmail=newuser@example.com
+@testPassword=securePassword123
+
+### Register user as Admin
+POST {{host}}/admin/realms/{{realm}}/users
+Authorization: Bearer {{authClient.response.body.access_token}}
+Content-Type: {{contentType}}
+
+{
+  "username": "{{testEmail}}",
+  "enabled": true,
+  "email": "{{testEmail}}",
+  "emailVerified": true,
+  "firstName": "First",
+  "lastName": "Last Name",
+  "credentials": [{
+    "type": "password",
+    "value": "{{testPassword}}",
+    "temporary": false
+  }]
+}
+
+### List Users
+GET {{host}}/admin/realms/{{realm}}/users
+Authorization: Bearer {{authClient.response.body.access_token}}
+
+### Get user
+GET {{host}}/admin/realms/{{realm}}/users?username={{testEmail}}
+Authorization: Bearer {{authClient.response.body.access_token}}
+
+### User Login
+POST {{host}}/realms/{{realm}}/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id={{clientAuth}}
+&grant_type=password
+&username={{testEmail}}
+&password={{testPassword}}
